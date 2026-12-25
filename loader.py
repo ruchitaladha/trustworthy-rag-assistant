@@ -128,6 +128,27 @@ def chunk_policy(policy, max_chars=600):
     ]
 
 
+def search_chunks(chunks, query, top_k=3):
+    """Return the top chunks ranked by matching query words."""
+    query_words = set(query.casefold().split())
+    results = []
+
+    for chunk in chunks:
+        text = chunk["text"]
+        score = sum(word in text.casefold() for word in query_words)
+        if score > 0:
+            results.append({
+                "text": text,
+                "title": chunk["title"],
+                "version": chunk["version"],
+                "access_level": chunk["access_level"],
+                "source_path": chunk["source_path"],
+                "score": score,
+            })
+
+    return sorted(results, key=lambda result: result["score"], reverse=True)[:top_k]
+
+
 if __name__ == "__main__":
     policy_directory = Path("data/policies")
 
@@ -153,8 +174,7 @@ if __name__ == "__main__":
         for chunk in chunk_policy(policy)
     ]
     print(f"\nAll employee policy chunks: {len(chunks)}")
-    if chunks:
-        print("Example chunk metadata:")
-        print(json.dumps(chunks[0], indent=2))
-        print(chunks[0]["text"])
-        print(json.dumps({key: value for key, value in chunks[1].items() if key != "text"}, indent=2))
+    search_results = search_chunks(chunks, "remote workdays", top_k=3)
+    print('Search results for "remote workdays":')
+    for result in search_results:
+        print(json.dumps(result, indent=2))
