@@ -160,6 +160,29 @@ def has_enough_evidence(results, minimum_score=2):
     return bool(results) and max(result["score"] for result in results) >= minimum_score
 
 
+def answer_question(chunks, query):
+    """Answer from the top matching chunk, or decline when evidence is weak."""
+    stop_words = {
+        "a", "an", "and", "can", "do", "for", "how", "i", "in", "is",
+        "it", "me", "my", "of", "on", "or", "the", "to", "what", "when",
+        "where", "who", "why", "with",
+    }
+    search_query = " ".join(
+        word for word in re.findall(r"\w+", query.casefold())
+        if word not in stop_words
+    )
+    results = search_chunks(chunks, search_query)
+    if not has_enough_evidence(results):
+        return "I don't have enough evidence to answer that"
+
+    top_result = results[0]
+    citation = (
+        f"Source: {top_result['title']}, version {top_result['version']}, "
+        f"{top_result['source_path']}"
+    )
+    return f"{top_result['text']}\n\n{citation}"
+
+
 if __name__ == "__main__":
     policy_directory = Path("data/policies")
 
@@ -185,12 +208,10 @@ if __name__ == "__main__":
         for chunk in chunk_policy(policy)
     ]
     print(f"\nAll employee policy chunks: {len(chunks)}")
-    search_results = search_chunks(chunks, "how many days can I work remote", top_k=3)
-    print('Search results for "how many days can I work remote":')
-    for result in search_results:
-        print(json.dumps(result, indent=2))
-
-    if has_enough_evidence(search_results):
-        print("Enough evidence to answer that.")
-    else:
-        print("I don't have enough evidence to answer that based on that check.")
+    questions = (
+        "How many days can I work remote?",
+        "Can I bring my pet to the office?",
+    )
+    for query in questions:
+        print(f"\nQuestion: {query}")
+        print(answer_question(chunks, query))
