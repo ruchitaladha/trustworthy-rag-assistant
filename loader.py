@@ -1,5 +1,5 @@
 from pathlib import Path
-
+import json
 
 def load_policy(path):
     """Load a Markdown policy and return its front-matter metadata and body."""
@@ -65,6 +65,69 @@ def get_visible_current_policies(directory, user_access_levels):
     return matches
 
 
+def chunk_policy(policy, max_chars=600):
+    """Split a (path, metadata, body) policy into metadata-bearing chunks."""
+    if max_chars < 1:
+        raise ValueError("max_chars must be at least 1")
+
+    source_path, metadata, body = policy
+    text_chunks = []
+    current_chunk = ""
+
+    def save_chunk():
+        nonlocal current_chunk
+        if current_chunk:
+            text_chunks.append(current_chunk)
+            current_chunk = ""
+
+    for paragraph in body.strip().split("\n\n"):
+        paragraph = paragraph.strip()
+        if not paragraph:
+            continue
+
+        separator = "\n\n" if current_chunk else ""
+        if len(current_chunk) + len(separator) + len(paragraph) <= max_chars:
+            current_chunk += separator + paragraph
+            continue
+
+        save_chunk()
+        words = paragraph.split()
+        paragraph_chunk = ""
+        for word in words:
+            if len(word) > max_chars:
+                if paragraph_chunk:
+                    text_chunks.append(paragraph_chunk)
+                    paragraph_chunk = ""
+                text_chunks.extend(
+                    word[index:index + max_chars]
+                    for index in range(0, len(word), max_chars)
+                )
+                continue
+
+            separator = " " if paragraph_chunk else ""
+            if len(paragraph_chunk) + len(separator) + len(word) > max_chars:
+                text_chunks.append(paragraph_chunk)
+                paragraph_chunk = word
+            else:
+                paragraph_chunk += separator + word
+
+        if paragraph_chunk:
+            current_chunk = paragraph_chunk
+
+    save_chunk()
+
+    return [
+        {
+            "text": text,
+            "title": metadata.get("title", ""),
+            "version": metadata.get("version", ""),
+            "access_level": metadata.get("access_level", ""),
+            "source_path": str(source_path),
+        }
+        for text in text_chunks
+    ]
+
+
 if __name__ == "__main__":
     policy_directory = Path("data/policies")
 
@@ -80,3 +143,18 @@ if __name__ == "__main__":
         print(f"{audience}: {len(titles)} policies")
         for title in titles:
             print(f"- {title}")
+
+    employee_policies = get_visible_current_policies(
+        policy_directory, {"all_employees"}
+    )
+    chunks = [
+        chunk
+        for policy in employee_policies
+        for chunk in chunk_policy(policy)
+    ]
+    print(f"\nAll employee policy chunks: {len(chunks)}")
+    if chunks:
+        print("Example chunk metadata:")
+        print(json.dumps(chunks[0], indent=2))
+        print(chunks[0]["text"])
+        print(json.dumps({key: value for key, value in chunks[1].items() if key != "text"}, indent=2))
