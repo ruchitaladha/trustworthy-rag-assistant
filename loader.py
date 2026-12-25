@@ -1,5 +1,6 @@
 from pathlib import Path
 import json
+import re
 
 def load_policy(path):
     """Load a Markdown policy and return its front-matter metadata and body."""
@@ -129,16 +130,21 @@ def chunk_policy(policy, max_chars=600):
 
 
 def search_chunks(chunks, query, top_k=3):
-    """Return the top chunks ranked by matching query words."""
-    query_words = set(query.casefold().split())
+    """Rank whole-word query matches, counting title matches twice."""
+    query_words = set(re.findall(r"\w+", query.casefold()))
     results = []
 
     for chunk in chunks:
-        text = chunk["text"]
-        score = sum(word in text.casefold() for word in query_words)
+        text_words = set(re.findall(r"\w+", chunk["text"].casefold()))
+        title_words = set(re.findall(r"\w+", chunk["title"].casefold()))
+        score = sum(
+            2 if word in title_words else 1
+            for word in query_words
+            if word in title_words or word in text_words
+        )
         if score > 0:
             results.append({
-                "text": text,
+                "text": chunk["text"],
                 "title": chunk["title"],
                 "version": chunk["version"],
                 "access_level": chunk["access_level"],
@@ -147,6 +153,11 @@ def search_chunks(chunks, query, top_k=3):
             })
 
     return sorted(results, key=lambda result: result["score"], reverse=True)[:top_k]
+
+
+def has_enough_evidence(results, minimum_score=2):
+    """Return whether any result reaches the minimum evidence score."""
+    return bool(results) and max(result["score"] for result in results) >= minimum_score
 
 
 if __name__ == "__main__":
@@ -174,7 +185,12 @@ if __name__ == "__main__":
         for chunk in chunk_policy(policy)
     ]
     print(f"\nAll employee policy chunks: {len(chunks)}")
-    search_results = search_chunks(chunks, "remote workdays", top_k=3)
-    print('Search results for "remote workdays":')
+    search_results = search_chunks(chunks, "how many days can I work remote", top_k=3)
+    print('Search results for "how many days can I work remote":')
     for result in search_results:
         print(json.dumps(result, indent=2))
+
+    if has_enough_evidence(search_results):
+        print("Enough evidence to answer that.")
+    else:
+        print("I don't have enough evidence to answer that based on that check.")
