@@ -44,12 +44,39 @@ def filter_policies(directory, keyword=None, metadata_field=None, metadata_value
     return matches
 
 
+def get_visible_current_policies(directory, user_access_levels):
+    """Return current policies visible to the user's access levels."""
+    if isinstance(user_access_levels, str):
+        user_access_levels = {user_access_levels.lower()}
+    else:
+        user_access_levels = {str(level).lower() for level in user_access_levels}
+
+    matches = []
+    for policy_path in sorted(Path(directory).glob("*.md")):
+        metadata, body = load_policy(policy_path)
+        access_level = metadata.get("access_level", "").lower()
+
+        if (
+            metadata.get("status", "").lower() == "current"
+            and (access_level == "all_employees" or access_level in user_access_levels)
+        ):
+            matches.append((policy_path, metadata, body))
+
+    return matches
+
+
 if __name__ == "__main__":
     policy_directory = Path("data/policies")
 
-    for policy_path in sorted(policy_directory.glob("*.md")):
-        metadata, body = load_policy(policy_path)
+    audiences = {
+        "All employees": {"all_employees"},
+        "Managers only": {"managers_only"},
+    }
 
-        print(f"\n=== {policy_path.name} ===")
-        print(metadata)
-        print(body[:300])
+    for audience, access_levels in audiences.items():
+        policies = get_visible_current_policies(policy_directory, access_levels)
+        titles = [metadata.get("title", "Untitled") for _, metadata, _ in policies]
+
+        print(f"{audience}: {len(titles)} policies")
+        for title in titles:
+            print(f"- {title}")
